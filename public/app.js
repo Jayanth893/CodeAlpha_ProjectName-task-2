@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * ECHO SPA CORE CONTROLLER (Vanilla JS Engine)
+ * ECHO SPA CORE CONTROLLER (Vanilla JS Engine with Premium Upgrades)
  * ==========================================================================
  */
 
@@ -11,13 +11,33 @@ class EchoApp {
     this.targetProfileId = null;
     this.targetProfileUser = null;
     
+    // Feature additions states
+    this.allPosts = [];
+    this.explorePosts = [];
+    this.activeChatUserId = null;
+    this.postImageFile = null;
+    this.settingsAvatarFile = null;
+    
+    // Pollers
+    this.notificationPollInterval = null;
+    this.chatPollInterval = null;
+
     // Bind event handlers once DOM is loaded
     window.addEventListener('DOMContentLoaded', () => this.init());
   }
 
   async init() {
-    console.log('[EchoApp] Initializing engine...');
+    console.log('[EchoApp] Initializing engine with expand features...');
     this.checkSession();
+    this.startGlobalPolling();
+  }
+
+  // Polling systems for real-time feel
+  startGlobalPolling() {
+    // Poll notifications count every 12 seconds
+    this.notificationPollInterval = setInterval(() => this.pollUnreadNotificationsCount(), 12000);
+    // Poll active chat log every 4 seconds
+    this.chatPollInterval = setInterval(() => this.pollActiveChatLog(), 4000);
   }
 
   // Toast alert system
@@ -62,6 +82,7 @@ class EchoApp {
         this.currentUser = data.user;
         console.log('[EchoApp] Session found. Logged in as:', this.currentUser.username);
         this.setupUserUI();
+        this.pollUnreadNotificationsCount();
         this.navigateTo('feed');
       } else {
         this.currentUser = null;
@@ -95,7 +116,7 @@ class EchoApp {
           <div class="profile-snap-avatar">
             ${this.createAvatarMarkup(this.currentUser)}
           </div>
-          <h3 class="profile-snap-name" onclick="app.navigateToProfile('${this.currentUser.id}')">@${this.currentUser.username}</h3>
+          <h3 class="profile-snap-name" onclick="app.navigateToProfile('${this.currentUser.id || this.currentUser._id}')">@${this.currentUser.username}</h3>
           <p class="profile-snap-bio">${this.escapeHTML(this.currentUser.bio) || "No bio added yet."}</p>
           <div class="profile-snap-stats">
             <div class="profile-snap-stat-item">
@@ -115,7 +136,7 @@ class EchoApp {
 
   async loadWidgetStats() {
     try {
-      const res = await fetch(`/api/users/${this.currentUser.id}`);
+      const res = await fetch(`/api/users/${this.currentUser.id || this.currentUser._id}`);
       const data = await res.json();
       if (res.ok) {
         const postsNum = document.getElementById('widget-stat-posts');
@@ -137,25 +158,47 @@ class EchoApp {
     document.getElementById('view-auth').classList.add('hidden');
     document.getElementById('view-feed').classList.add('hidden');
     document.getElementById('view-profile').classList.add('hidden');
+    document.getElementById('view-explore').classList.add('hidden');
+    document.getElementById('view-notifications').classList.add('hidden');
+    document.getElementById('view-messages').classList.add('hidden');
+    document.getElementById('view-settings').classList.add('hidden');
 
-    // Remove nav highlight classes
-    document.getElementById('btn-feed').classList.remove('active');
-    document.getElementById('btn-my-profile').classList.remove('active');
+    // Remove active highlight class from all nav buttons
+    const navButtons = document.querySelectorAll('.nav-btn');
+    navButtons.forEach(btn => btn.classList.remove('active'));
 
     if (view === 'auth') {
       document.getElementById('view-auth').classList.remove('hidden');
       document.getElementById('main-nav').classList.add('hidden');
-    } else if (view === 'feed') {
-      document.getElementById('view-feed').classList.remove('hidden');
-      document.getElementById('btn-feed').classList.add('active');
-      this.loadFeed();
-      if (this.currentUser) {
-        this.setupUserUI();
-      }
-    } else if (view === 'profile') {
-      document.getElementById('view-profile').classList.remove('hidden');
-      if (this.targetProfileId === this.currentUser?.id) {
-        document.getElementById('btn-my-profile').classList.add('active');
+    } else {
+      document.getElementById('main-nav').classList.remove('hidden');
+      
+      const activeBtn = document.getElementById(`btn-${view === 'profile' ? 'my-profile' : view}`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      if (view === 'feed') {
+        document.getElementById('view-feed').classList.remove('hidden');
+        this.loadFeed();
+        if (this.currentUser) {
+          this.setupUserUI();
+        }
+      } else if (view === 'explore') {
+        document.getElementById('view-explore').classList.remove('hidden');
+        this.loadExplore();
+      } else if (view === 'notifications') {
+        document.getElementById('view-notifications').classList.remove('hidden');
+        this.loadNotifications();
+      } else if (view === 'messages') {
+        document.getElementById('view-messages').classList.remove('hidden');
+        this.loadChatContacts();
+      } else if (view === 'settings') {
+        document.getElementById('view-settings').classList.remove('hidden');
+        this.loadSettingsFields();
+      } else if (view === 'profile') {
+        document.getElementById('view-profile').classList.remove('hidden');
+        if (this.targetProfileId === this.currentUser?.id || this.targetProfileId === this.currentUser?._id) {
+          document.getElementById('btn-my-profile').classList.add('active');
+        }
       }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -163,7 +206,7 @@ class EchoApp {
 
   navigateToMyProfile() {
     if (this.currentUser) {
-      this.navigateToProfile(this.currentUser.id);
+      this.navigateToProfile(this.currentUser.id || this.currentUser._id);
     } else {
       this.showToast('Please sign in to view your profile', 'error');
     }
@@ -206,7 +249,8 @@ class EchoApp {
 
       // Follow Button logic
       const followBtn = document.getElementById('btn-follow-toggle');
-      if (this.currentUser && this.currentUser.id !== userId) {
+      const curId = this.currentUser?.id || this.currentUser?._id;
+      if (this.currentUser && curId !== userId) {
         followBtn.classList.remove('hidden');
         if (data.isFollowing) {
           followBtn.className = 'btn-secondary';
@@ -240,12 +284,66 @@ class EchoApp {
     }
   }
 
-  // Toggle attached image URL composer field
-  toggleImageInput() {
-    const input = document.getElementById('post-image-url');
-    input.classList.toggle('hidden');
-    if (!input.classList.contains('hidden')) {
-      input.focus();
+  /* ==========================================================================
+     IMAGE SELECT & FILE PREVIEWS
+     ========================================================================== */
+  handlePostImageSelect(e) {
+    const file = e.target.files[0];
+    if (file) {
+      this.postImageFile = file;
+      document.getElementById('attach-text').textContent = "Change Image";
+      
+      // Load file preview
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const previewImg = document.getElementById('post-image-preview');
+        previewImg.src = event.target.result;
+        document.getElementById('post-image-preview-wrapper').classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  clearPostImagePreview(e) {
+    if (e) e.stopPropagation();
+    this.postImageFile = null;
+    document.getElementById('post-image-file').value = '';
+    document.getElementById('attach-text').textContent = "Attach Image";
+    document.getElementById('post-image-preview-wrapper').classList.add('hidden');
+    document.getElementById('post-image-preview').src = '';
+  }
+
+  handleRegisterAvatarSelect(e) {
+    const file = e.target.files[0];
+    const nameLabel = document.getElementById('reg-avatar-file-name');
+    if (file) {
+      nameLabel.textContent = file.name;
+    } else {
+      nameLabel.textContent = "No file chosen";
+    }
+  }
+
+  handleSettingsAvatarSelect(e) {
+    const file = e.target.files[0];
+    const nameLabel = document.getElementById('settings-avatar-file-name');
+    const previewImg = document.getElementById('settings-avatar-preview');
+    const container = document.getElementById('settings-avatar-preview-container');
+    
+    if (file) {
+      this.settingsAvatarFile = file;
+      nameLabel.textContent = file.name;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        previewImg.src = event.target.result;
+        container.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    } else {
+      this.settingsAvatarFile = null;
+      nameLabel.textContent = "No file chosen";
+      container.classList.add('hidden');
+      previewImg.src = '';
     }
   }
 
@@ -258,13 +356,36 @@ class EchoApp {
     const email = document.getElementById('reg-email').value;
     const password = document.getElementById('reg-password').value;
     const bio = document.getElementById('reg-bio').value;
-    const profilePictureUrl = document.getElementById('reg-avatar').value;
+    const fileInput = document.getElementById('reg-avatar-file');
 
+    // Setup form payload
+    const registerData = { username, email, password, bio };
+
+    // Register accepts raw URL payload. For files, we register first and upload in Settings, or upload via base64.
+    // To keep it simple, we convert the register avatar file to a base64 string or send URL.
+    if (fileInput && fileInput.files[0]) {
+      const file = fileInput.files[0];
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = async () => {
+        registerData.profilePictureUrl = reader.result; // Send base64 dataURI
+        await this.submitRegisterRequest(registerData);
+      };
+      reader.onerror = () => {
+        this.showToast('Failed to process avatar file. Continuing without avatar.', 'error');
+        this.submitRegisterRequest(registerData);
+      };
+    } else {
+      await this.submitRegisterRequest(registerData);
+    }
+  }
+
+  async submitRegisterRequest(payload) {
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, email, password, bio, profilePictureUrl })
+        body: JSON.stringify(payload)
       });
       const data = await response.json();
 
@@ -272,6 +393,7 @@ class EchoApp {
         this.showToast('Welcome to Echo! Account created.', 'success');
         this.currentUser = data.user;
         document.getElementById('form-register').reset();
+        document.getElementById('reg-avatar-file-name').textContent = "No file chosen";
         this.setupUserUI();
         this.navigateTo('feed');
       } else {
@@ -300,6 +422,7 @@ class EchoApp {
         this.currentUser = data.user;
         document.getElementById('form-login').reset();
         this.setupUserUI();
+        this.pollUnreadNotificationsCount();
         this.navigateTo('feed');
       } else {
         this.showToast(data.error || 'Invalid credentials entered', 'error');
@@ -315,6 +438,11 @@ class EchoApp {
       if (response.ok) {
         this.showToast('Logged out securely', 'success');
         this.currentUser = null;
+        
+        // Clear counts and badges
+        const badge = document.getElementById('notifications-badge');
+        if (badge) badge.classList.add('hidden');
+
         this.navigateTo('auth');
       } else {
         this.showToast('Logout failed on server', 'error');
@@ -325,7 +453,7 @@ class EchoApp {
   }
 
   /* ==========================================================================
-     POST OPERATIONS
+     FEED AND POST OPERATIONS
      ========================================================================== */
   async loadFeed() {
     const container = document.getElementById('posts-container');
@@ -341,6 +469,7 @@ class EchoApp {
       const posts = await response.json();
       
       if (response.ok) {
+        this.allPosts = posts; // Cache posts locally
         this.renderPosts(posts, container);
       } else {
         container.innerHTML = `<div class="empty-state">Failed to fetch recent echoes.</div>`;
@@ -352,30 +481,35 @@ class EchoApp {
 
   async createPost() {
     const textInput = document.getElementById('post-content');
-    const imageInput = document.getElementById('post-image-url');
     const contentText = textInput.value;
-    const imageUrl = imageInput.value;
 
     if (!contentText || contentText.trim() === '') {
       this.showToast('Your thoughts cannot be empty!', 'error');
       return;
     }
 
+    // Use FormData for binary file uploads
+    const formData = new FormData();
+    formData.append('contentText', contentText);
+    if (this.postImageFile) {
+      formData.append('postImage', this.postImageFile);
+    }
+
     try {
       const response = await fetch('/api/posts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contentText, imageUrl })
+        body: formData // Sends multipart/form-data
       });
       const data = await response.json();
 
       if (response.ok) {
         this.showToast('Echo published!', 'success');
         textInput.value = '';
-        imageInput.value = '';
-        imageInput.classList.add('hidden');
+        this.clearPostImagePreview();
         
-        // Dynamically prepend new post card to UI without a full reload
+        // Prepend post to local cache and reload feed view
+        this.allPosts.unshift(data.post);
+        
         const feedContainer = document.getElementById('posts-container');
         const emptyState = feedContainer.querySelector('.empty-state');
         if (emptyState) emptyState.remove();
@@ -383,7 +517,7 @@ class EchoApp {
         const postCard = this.createPostCardDOM(data.post);
         feedContainer.prepend(postCard);
         
-        // Update local sidebar widget stats
+        // Update widget stats
         this.loadWidgetStats();
       } else {
         this.showToast(data.error || 'Failed to post', 'error');
@@ -391,6 +525,18 @@ class EchoApp {
     } catch (error) {
       this.showToast('Network error while publishing post', 'error');
     }
+  }
+
+  renderPosts(posts, container) {
+    container.innerHTML = '';
+    if (posts.length === 0) {
+      container.innerHTML = `<div class="empty-state">No echoes match this keyword...</div>`;
+      return;
+    }
+    posts.forEach(post => {
+      const card = this.createPostCardDOM(post);
+      container.appendChild(card);
+    });
   }
 
   // Post Card DOM Factory
@@ -409,7 +555,7 @@ class EchoApp {
     ` : '';
     
     // Check if liked by logged in user
-    const hasLiked = this.currentUser && post.likes && post.likes.includes(this.currentUser.id);
+    const hasLiked = this.currentUser && post.likes && (post.likes.includes(this.currentUser.id) || post.likes.includes(this.currentUser._id));
     const likeBtnClass = hasLiked ? 'action-btn action-btn-like liked' : 'action-btn action-btn-like';
     const likeCount = post.likes ? post.likes.length : 0;
     const commentsCount = post.commentsCount || 0;
@@ -455,18 +601,6 @@ class EchoApp {
       </div>
     `;
     return card;
-  }
-
-  renderPosts(posts, container) {
-    container.innerHTML = '';
-    if (posts.length === 0) {
-      container.innerHTML = `<div class="empty-state">No echoes in this chamber yet...</div>`;
-      return;
-    }
-    posts.forEach(post => {
-      const card = this.createPostCardDOM(post);
-      container.appendChild(card);
-    });
   }
 
   /* ==========================================================================
@@ -536,6 +670,102 @@ class EchoApp {
     } catch (error) {
       this.showToast('Network connection failure', 'error');
     }
+  }
+
+  /* ==========================================================================
+     EXPLORE & DYNAMIC HASHTAGS
+     ========================================================================== */
+  async loadExplore() {
+    const container = document.getElementById('explore-posts-container');
+    container.innerHTML = `
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <span>Opening exploration channels...</span>
+      </div>
+    `;
+
+    try {
+      const response = await fetch('/api/posts');
+      const posts = await response.json();
+      
+      if (response.ok) {
+        this.explorePosts = posts;
+        this.renderPosts(posts, container);
+        this.aggregateAndRenderHashtags(posts);
+      } else {
+        container.innerHTML = `<div class="empty-state">Failed to load explore feed.</div>`;
+      }
+    } catch (e) {
+      container.innerHTML = `<div class="empty-state">Error connecting to explore network.</div>`;
+    }
+  }
+
+  aggregateAndRenderHashtags(posts) {
+    const counts = {};
+    posts.forEach(post => {
+      if (!post.contentText) return;
+      // Find all hashtags
+      const matches = post.contentText.match(/#\w+/g);
+      if (matches) {
+        matches.forEach(tag => {
+          const lower = tag.toLowerCase();
+          counts[lower] = (counts[lower] || 0) + 1;
+        });
+      }
+    });
+
+    // Sort tags
+    const sortedTags = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    const tagsContainer = document.getElementById('explore-trending-tags');
+    tagsContainer.innerHTML = '';
+
+    if (sortedTags.length === 0) {
+      tagsContainer.innerHTML = `<p class="no-tags-text">No trending hashtags echoing right now.</p>`;
+      return;
+    }
+
+    sortedTags.forEach(tag => {
+      const item = document.createElement('div');
+      item.className = 'trending-tag-item';
+      item.onclick = () => {
+        document.getElementById('explore-search-input').value = tag;
+        this.handleExploreSearch();
+      };
+      item.innerHTML = `
+        <span class="tag-name">${tag}</span>
+        <span class="tag-count">${counts[tag]} echoes</span>
+      `;
+      tagsContainer.appendChild(item);
+    });
+  }
+
+  handleExploreSearch() {
+    const query = document.getElementById('explore-search-input').value.trim().toLowerCase();
+    const container = document.getElementById('explore-posts-container');
+    const clearBtn = document.getElementById('btn-clear-explore-search');
+    
+    if (query === '') {
+      clearBtn.classList.add('hidden');
+      this.renderPosts(this.explorePosts, container);
+      document.getElementById('explore-feed-title').textContent = "Explore Echo Chamber";
+      return;
+    }
+
+    clearBtn.classList.remove('hidden');
+    document.getElementById('explore-feed-title').textContent = `Results for "${query}"`;
+
+    const filtered = this.explorePosts.filter(post => {
+      const contentMatch = post.contentText && post.contentText.toLowerCase().includes(query);
+      const userMatch = post.author && post.author.username && post.author.username.toLowerCase().includes(query);
+      return contentMatch || userMatch;
+    });
+
+    this.renderPosts(filtered, container);
+  }
+
+  clearExploreSearch() {
+    document.getElementById('explore-search-input').value = '';
+    this.handleExploreSearch();
   }
 
   /* ==========================================================================
@@ -654,6 +884,335 @@ class EchoApp {
       }
     } catch (error) {
       this.showToast('Connection error commenting', 'error');
+    }
+  }
+
+  /* ==========================================================================
+     NOTIFICATIONS LOGIC
+     ========================================================================== */
+  async loadNotifications() {
+    const container = document.getElementById('notifications-list-container');
+    container.innerHTML = `<div class="spinner" style="margin:40px auto;"></div>`;
+
+    try {
+      const response = await fetch('/api/notifications');
+      const data = await response.json();
+      
+      if (response.ok) {
+        container.innerHTML = '';
+        if (data.length === 0) {
+          container.innerHTML = `<div class="empty-state">No notification activities yet.</div>`;
+          return;
+        }
+
+        data.forEach(notif => {
+          const card = document.createElement('div');
+          card.className = `notification-card ${notif.isRead ? 'read' : 'unread'}`;
+          
+          let actionText = '';
+          if (notif.type === 'like') {
+            actionText = 'liked your echo';
+          } else if (notif.type === 'comment') {
+            actionText = 'commented on your echo';
+          } else if (notif.type === 'follow') {
+            actionText = 'started following you';
+          }
+
+          const elapsed = this.formatTimeElapsed(notif.createdAt);
+          const sender = notif.sender || { username: 'deleted', profilePictureUrl: '' };
+
+          card.innerHTML = `
+            <div class="notification-avatar" onclick="app.navigateToProfile('${sender._id || sender.id}')">
+              ${this.createAvatarMarkup(sender)}
+            </div>
+            <div class="notification-body">
+              <p>
+                <strong class="clickable" onclick="app.navigateToProfile('${sender._id || sender.id}')">@${sender.username}</strong> 
+                <span>${actionText}</span>
+              </p>
+              ${notif.post ? `<div class="notification-post-quote">"${this.escapeHTML(notif.post.contentText.substring(0, 60))}"</div>` : ''}
+              <span class="notification-time">${elapsed}</span>
+            </div>
+          `;
+          container.appendChild(card);
+        });
+
+        // Mark all as read when opening notifications
+        this.markAllNotificationsRead(false);
+      } else {
+        container.innerHTML = `<div class="empty-state">Failed to retrieve notifications.</div>`;
+      }
+    } catch (e) {
+      container.innerHTML = `<div class="empty-state">Error connecting to notification service.</div>`;
+    }
+  }
+
+  async pollUnreadNotificationsCount() {
+    if (!this.currentUser) return;
+    try {
+      const response = await fetch('/api/notifications');
+      const data = await response.json();
+      if (response.ok) {
+        const unreadCount = data.filter(n => !n.isRead).length;
+        const badge = document.getElementById('notifications-badge');
+        if (badge) {
+          if (unreadCount > 0) {
+            badge.textContent = unreadCount;
+            badge.classList.remove('hidden');
+          } else {
+            badge.classList.add('hidden');
+          }
+        }
+      }
+    } catch (e) {
+      // Quietly ignore network failures during polling
+    }
+  }
+
+  async markAllNotificationsRead(showToast = true) {
+    try {
+      const response = await fetch('/api/notifications/read', { method: 'POST' });
+      if (response.ok) {
+        if (showToast) this.showToast('All notifications marked as read', 'success');
+        const badge = document.getElementById('notifications-badge');
+        if (badge) badge.classList.add('hidden');
+        
+        // Update local classes
+        const unreadCards = document.querySelectorAll('.notification-card.unread');
+        unreadCards.forEach(c => {
+          c.classList.remove('unread');
+          c.classList.add('read');
+        });
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  /* ==========================================================================
+     DIRECT MESSAGING LOGIC
+     ========================================================================== */
+  async loadChatContacts() {
+    const container = document.getElementById('contacts-container');
+    container.innerHTML = `<div class="spinner" style="margin:20px auto;width:20px;height:20px;"></div>`;
+
+    try {
+      const response = await fetch('/api/messages/users');
+      const data = await response.json();
+      
+      if (response.ok) {
+        container.innerHTML = '';
+        if (data.length === 0) {
+          container.innerHTML = `<div class="empty-state" style="padding:10px;font-size:12px;">No active chat users.</div>`;
+          return;
+        }
+
+        data.forEach(contact => {
+          const item = document.createElement('div');
+          const isSelected = this.activeChatUserId === contact._id;
+          item.className = `contact-item ${isSelected ? 'selected' : ''}`;
+          item.id = `contact-${contact._id}`;
+          item.onclick = () => this.selectChatContact(contact._id, contact.username, contact);
+
+          const preview = contact.lastMessage ? 
+            `${contact.lastMessage.isSentByMe ? 'You: ' : ''}${this.escapeHTML(contact.lastMessage.contentText.substring(0, 20))}` : 
+            'Start a conversation';
+
+          item.innerHTML = `
+            <div class="contact-avatar">
+              ${this.createAvatarMarkup(contact)}
+            </div>
+            <div class="contact-info">
+              <span class="contact-name">@${contact.username}</span>
+              <span class="contact-preview" id="contact-prev-${contact._id}">${preview}</span>
+            </div>
+          `;
+          container.appendChild(item);
+        });
+      }
+    } catch (e) {
+      container.innerHTML = `<div class="empty-state">Error listing contacts.</div>`;
+    }
+  }
+
+  selectChatContact(userId, username, contactData) {
+    this.activeChatUserId = userId;
+
+    // Remove selected state from other contacts
+    const contacts = document.querySelectorAll('.contact-item');
+    contacts.forEach(c => c.classList.remove('selected'));
+    
+    // Add selected state
+    const current = document.getElementById(`contact-${userId}`);
+    if (current) current.classList.add('selected');
+
+    // Populate active chat window headers
+    document.getElementById('chat-no-selection').classList.add('hidden');
+    document.getElementById('chat-active-window').classList.remove('hidden');
+    
+    document.getElementById('chat-header-name').textContent = `@${username}`;
+    document.getElementById('chat-header-avatar').innerHTML = this.createAvatarMarkup(contactData);
+    
+    // Fetch messages log
+    this.loadConversation(userId, true);
+  }
+
+  async loadConversation(userId, shouldScroll = true) {
+    const container = document.getElementById('chat-messages-log-container');
+    if (shouldScroll) {
+      container.innerHTML = `<div class="spinner" style="margin:40px auto;width:24px;height:24px;"></div>`;
+    }
+
+    try {
+      const response = await fetch(`/api/messages/${userId}`);
+      const messages = await response.json();
+      
+      if (response.ok && this.activeChatUserId === userId) {
+        container.innerHTML = '';
+        if (messages.length === 0) {
+          container.innerHTML = `<div class="chat-empty-log">This is the beginning of your echo history with @${document.getElementById('chat-header-name').textContent.substring(1)}.</div>`;
+          return;
+        }
+
+        messages.forEach(msg => {
+          const isSentByMe = msg.sender.toString() === (this.currentUser.id || this.currentUser._id).toString();
+          const bubble = document.createElement('div');
+          bubble.className = `message-bubble ${isSentByMe ? 'sent' : 'received'}`;
+          
+          const time = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+          bubble.innerHTML = `
+            <p class="bubble-text">${this.escapeHTML(msg.contentText)}</p>
+            <span class="bubble-time">${time}</span>
+          `;
+          container.appendChild(bubble);
+        });
+
+        if (shouldScroll) {
+          container.scrollTop = container.scrollHeight;
+        }
+      }
+    } catch (e) {
+      console.error('Error fetching conversation:', e);
+    }
+  }
+
+  async pollActiveChatLog() {
+    if (this.currentView === 'messages' && this.activeChatUserId) {
+      // Quietly poll in background and append
+      const container = document.getElementById('chat-messages-log-container');
+      const wasAtBottom = container.scrollHeight - container.clientHeight <= container.scrollTop + 50;
+
+      try {
+        const response = await fetch(`/api/messages/${this.activeChatUserId}`);
+        const messages = await response.json();
+        
+        if (response.ok && this.activeChatUserId) {
+          const existingCount = container.querySelectorAll('.message-bubble').length;
+          if (messages.length !== existingCount) {
+            this.loadConversation(this.activeChatUserId, wasAtBottom);
+            
+            // Also update contact preview
+            this.loadChatContacts();
+          }
+        }
+      } catch (e) {
+        // Quietly fail
+      }
+    }
+  }
+
+  async sendDirectMessage(e) {
+    e.preventDefault();
+    const input = document.getElementById('chat-message-input');
+    const contentText = input.value;
+    const recipientId = this.activeChatUserId;
+
+    if (!contentText || contentText.trim() === '' || !recipientId) return;
+
+    try {
+      const response = await fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recipientId, contentText })
+      });
+      
+      if (response.ok) {
+        input.value = '';
+        
+        // Immediately reload conversation and contacts preview
+        this.loadConversation(recipientId, true);
+        this.loadChatContacts();
+      } else {
+        const data = await response.json();
+        this.showToast(data.error || 'Failed to send message', 'error');
+      }
+    } catch (error) {
+      this.showToast('Network error sending message', 'error');
+    }
+  }
+
+  /* ==========================================================================
+     SETTINGS / EDIT PROFILE
+     ========================================================================== */
+  loadSettingsFields() {
+    if (!this.currentUser) return;
+    document.getElementById('settings-username').value = this.currentUser.username;
+    document.getElementById('settings-email').value = this.currentUser.email;
+    document.getElementById('settings-bio').value = this.currentUser.bio || '';
+    document.getElementById('settings-password').value = '';
+    
+    // Clear preview
+    const preview = document.getElementById('settings-avatar-preview');
+    const container = document.getElementById('settings-avatar-preview-container');
+    document.getElementById('settings-avatar-file-name').textContent = "No file chosen";
+    
+    if (this.currentUser.profilePictureUrl && this.currentUser.profilePictureUrl !== '') {
+      preview.src = this.currentUser.profilePictureUrl;
+      container.classList.remove('hidden');
+    } else {
+      preview.src = '';
+      container.classList.add('hidden');
+    }
+  }
+
+  async handleSaveSettings(e) {
+    e.preventDefault();
+    
+    const username = document.getElementById('settings-username').value;
+    const email = document.getElementById('settings-email').value;
+    const bio = document.getElementById('settings-bio').value;
+    const password = document.getElementById('settings-password').value;
+
+    const formData = new FormData();
+    formData.append('username', username);
+    formData.append('email', email);
+    formData.append('bio', bio);
+    if (password && password.trim() !== '') {
+      formData.append('password', password);
+    }
+    if (this.settingsAvatarFile) {
+      formData.append('profilePicture', this.settingsAvatarFile);
+    }
+
+    try {
+      const response = await fetch('/api/users/update', {
+        method: 'PUT',
+        body: formData // Sends multipart/form-data
+      });
+      const data = await response.json();
+
+      if (response.ok) {
+        this.showToast('Profile updated successfully!', 'success');
+        this.currentUser = data.user;
+        this.settingsAvatarFile = null;
+        this.setupUserUI();
+        this.navigateTo('feed');
+      } else {
+        this.showToast(data.error || 'Failed to save settings', 'error');
+      }
+    } catch (error) {
+      this.showToast('Network error saving profile settings', 'error');
     }
   }
 

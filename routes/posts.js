@@ -1,8 +1,36 @@
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
+const path = require('path');
 const Post = require('../models/Post');
 const Comment = require('../models/Comment');
+const Notification = require('../models/Notification');
 const { protect } = require('../middleware/auth');
+
+// Multer Storage Configuration for Post Attachments
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, 'public/uploads/');
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const upload = multer({
+  storage: storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  fileFilter: function (req, file, cb) {
+    const filetypes = /jpeg|jpg|png|gif|webp/;
+    const mimetype = filetypes.test(file.mimetype);
+    const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
+    if (mimetype && extname) {
+      return cb(null, true);
+    }
+    cb(new Error('Only images are allowed (jpeg, jpg, png, gif, webp)'));
+  }
+});
 
 // @route   GET /api/posts
 // @desc    Get all posts in reverse-chronological order
@@ -35,9 +63,9 @@ router.get('/', async (req, res) => {
 });
 
 // @route   POST /api/posts
-// @desc    Publish a new text post
+// @desc    Publish a new text post (with optional local image upload or URL)
 // @access  Private
-router.post('/', protect, async (req, res) => {
+router.post('/', protect, upload.single('postImage'), async (req, res) => {
   try {
     const { contentText, imageUrl } = req.body;
 
@@ -49,10 +77,15 @@ router.post('/', protect, async (req, res) => {
       return res.status(400).json({ error: 'Post content cannot exceed 500 characters' });
     }
 
+    let finalImageUrl = imageUrl || '';
+    if (req.file) {
+      finalImageUrl = `/uploads/${req.file.filename}`;
+    }
+
     const post = await Post.create({
       author: req.user._id,
       contentText: contentText.trim(),
-      imageUrl: imageUrl || ''
+      imageUrl: finalImageUrl
     });
 
     // Populate author details to send back to front-end for immediate prepending
@@ -72,12 +105,12 @@ router.post('/', protect, async (req, res) => {
     });
   } catch (error) {
     console.error('[Create Post Error]:', error.message);
-    return res.status(500).json({ error: 'Internal server error publishing post' });
+    return res.status(500).json({ error: error.message || 'Internal server error publishing post' });
   }
 });
 
 // @route   POST /api/posts/:postId/like
-// @desc    Toggle Like / Unlike a post
+// @desc    Toggle Like / Unlike a post and trigger notification
 // @access  Private
 router.post('/:postId/like', protect, async (req, res) => {
   try {
@@ -98,9 +131,21 @@ router.post('/:postId/like', protect, async (req, res) => {
     if (isLiked) {
       // Already liked: Unlike it (pull user from array)
       post.likes.pull(userId);
+      // Optional: Delete existing notification
+      await Notification.deleteOne({ recipient: post.author, sender: userId, type: 'like', post: postId });
     } else {
       // Not liked: Like it (push user to array uniquely)
       post.likes.addToSet(userId);
+
+      // Create notification (if liking someone else's post)
+      if (post.author.toString() !== userId.toString()) {
+        await Notification.create({
+          recipient: post.author,
+          sender: userId,
+          type: 'like',
+          post: postId
+        });
+      }
     }
 
     await post.save();
@@ -139,7 +184,7 @@ router.get('/:postId/comments', async (req, res) => {
 });
 
 // @route   POST /api/posts/:postId/comments
-// @desc    Add a comment to a specific post
+// @desc    Add a comment to a specific post and trigger notification
 // @access  Private
 router.post('/:postId/comments', protect, async (req, res) => {
   try {
@@ -171,6 +216,17 @@ router.post('/:postId/comments', protect, async (req, res) => {
 
     const populatedComment = await Comment.findById(comment._id)
       .populate('author', 'username profilePictureUrl');
+
+    // Create notification (if commenting on someone else's post)
+    if (post.author.toString() !== req.user._id.toString()) {
+      await Notification.create({
+        recipient: post.author,
+        sender: req.user._id,
+        type: 'comment',
+        post: postId,
+        comment: comment._id
+      });
+    }
 
     return res.status(201).json({
       message: 'Comment added successfully',

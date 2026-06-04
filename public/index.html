@@ -36,6 +36,34 @@
           </svg>
           <span>Feed</span>
         </button>
+        <button class="nav-btn" id="btn-explore" onclick="app.navigateTo('explore')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <span>Explore</span>
+        </button>
+        <button class="nav-btn" id="btn-notifications" onclick="app.navigateTo('notifications')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span>Notifications</span>
+          <span class="nav-badge hidden" id="notifications-badge">0</span>
+        </button>
+        <button class="nav-btn" id="btn-messages" onclick="app.navigateTo('messages')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Messages</span>
+        </button>
+        <button class="nav-btn" id="btn-settings" onclick="app.navigateTo('settings')">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span>Settings</span>
+        </button>
         <button class="nav-btn" id="btn-my-profile" onclick="app.navigateToMyProfile()">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
@@ -128,9 +156,11 @@
                 </div>
               </div>
               <div class="input-group">
-                <label for="reg-avatar">Avatar Image URL (Optional)</label>
-                <div class="input-wrapper">
-                  <input type="url" id="reg-avatar" placeholder="e.g. https://domain.com/avatar.jpg">
+                <label>Avatar Image (Optional)</label>
+                <div class="input-wrapper file-input-wrapper">
+                  <button type="button" class="btn-secondary btn-file-picker" onclick="document.getElementById('reg-avatar-file').click()">Select Profile Image</button>
+                  <input type="file" id="reg-avatar-file" accept="image/*" class="hidden" onchange="app.handleRegisterAvatarSelect(event)">
+                  <span id="reg-avatar-file-name" class="file-name-text">No file chosen</span>
                 </div>
               </div>
               <button type="submit" class="btn-primary">
@@ -159,15 +189,21 @@
             </div>
             <div class="create-post-footer">
               <div class="post-options">
-                <div class="image-url-input-wrapper" id="composer-image-trigger" onclick="app.toggleImageInput()">
+                <div class="image-url-input-wrapper" id="composer-image-trigger" onclick="document.getElementById('post-image-file').click()">
                   <svg class="option-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
                     <circle cx="8.5" cy="8.5" r="1.5"/>
                     <polyline points="21 15 16 10 5 21"/>
                   </svg>
-                  <span>Attach Image</span>
+                  <span id="attach-text">Attach Image</span>
                 </div>
-                <input type="url" id="post-image-url" placeholder="Paste image link URL..." class="hidden">
+                <input type="file" id="post-image-file" accept="image/*" class="hidden" onchange="app.handlePostImageSelect(event)">
+                
+                <!-- Post Image Preview Container -->
+                <div id="post-image-preview-wrapper" class="post-preview-wrapper hidden">
+                  <img id="post-image-preview" src="" alt="Selected image preview">
+                  <button class="remove-preview-btn" onclick="app.clearPostImagePreview(event)">&times;</button>
+                </div>
               </div>
               <button class="btn-primary btn-post" onclick="app.createPost()">
                 <span>Post Echo</span>
@@ -203,14 +239,13 @@
           <div class="widget-card glass-card">
             <h3>Suggested Echoers</h3>
             <div class="suggestions-list" id="suggestions-container">
-              <!-- Static custom recommendation cards (or simulated user tags) -->
+              <!-- Suggestion items injected dynamically or fallbacks -->
               <div class="suggestion-item">
                 <div class="avatar-circle-sm gradient-avatar-1">S</div>
                 <div class="suggestion-info">
                   <span class="s-username">soundwave</span>
                   <span class="s-bio">Fascinated by sound and frequency.</span>
                 </div>
-                <button class="btn-secondary btn-sm">Follow</button>
               </div>
               <div class="suggestion-item">
                 <div class="avatar-circle-sm gradient-avatar-2">V</div>
@@ -218,7 +253,6 @@
                   <span class="s-username">vibe_architect</span>
                   <span class="s-bio">Building experiences through code.</span>
                 </div>
-                <button class="btn-secondary btn-sm">Follow</button>
               </div>
             </div>
           </div>
@@ -226,7 +260,173 @@
       </div>
     </section>
 
-    <!-- 3. PROFILE VIEW SCREEN -->
+    <!-- 3. EXPLORE VIEW SCREEN -->
+    <section id="view-explore" class="view-section hidden">
+      <div class="dashboard-grid">
+        <!-- Explore Main Column -->
+        <div class="feed-column">
+          <!-- SEARCH BAR CARD -->
+          <div class="search-card glass-card">
+            <div class="search-wrapper">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input type="text" id="explore-search-input" placeholder="Search echoes by keyword, hashtag or @username..." oninput="app.handleExploreSearch()">
+              <button class="clear-search-btn hidden" id="btn-clear-explore-search" onclick="app.clearExploreSearch()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <line x1="18" y1="6" x2="6" y2="18"/>
+                  <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="feed-header">
+            <h3 id="explore-feed-title">Explore Echo Chamber</h3>
+          </div>
+          <div id="explore-posts-container" class="posts-list">
+            <!-- Filtered posts aggregated here -->
+          </div>
+        </div>
+
+        <!-- Explore Sidebar (Trending Hashtags) -->
+        <aside class="sidebar-column">
+          <div class="widget-card glass-card">
+            <h3>Trending Hashtags</h3>
+            <div class="trending-tags-list" id="explore-trending-tags">
+              <!-- Aggregated hashtags generated dynamically -->
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 4. NOTIFICATIONS VIEW SCREEN -->
+    <section id="view-notifications" class="view-section hidden">
+      <div class="notifications-wrapper glass-card">
+        <div class="notifications-header">
+          <h2>Notifications</h2>
+          <button class="btn-secondary btn-sm" onclick="app.markAllNotificationsRead()">Mark all as read</button>
+        </div>
+        <div id="notifications-list-container" class="notifications-list">
+          <!-- Notification alerts logs -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. DIRECT MESSAGES VIEW SCREEN -->
+    <section id="view-messages" class="view-section hidden">
+      <div class="messages-layout-grid glass-card">
+        <!-- Contacts pane -->
+        <div class="contacts-panel">
+          <div class="contacts-header">
+            <h3>Chat Chamber</h3>
+          </div>
+          <div class="contacts-list" id="contacts-container">
+            <!-- Active chats generated dynamically -->
+          </div>
+        </div>
+
+        <!-- Conversational window -->
+        <div class="chat-window-panel">
+          <!-- Default Empty state -->
+          <div id="chat-no-selection" class="chat-empty-state">
+            <svg class="chat-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <p>Select a user from the conversations panel to start direct messaging.</p>
+          </div>
+
+          <!-- Chat Conversation Log -->
+          <div id="chat-active-window" class="chat-active-wrapper hidden">
+            <div class="chat-header">
+              <div id="chat-header-avatar"></div>
+              <div class="chat-active-info">
+                <span class="chat-active-name" id="chat-header-name">@username</span>
+              </div>
+            </div>
+
+            <div class="chat-messages-log" id="chat-messages-log-container">
+              <!-- Message bubbles loaded here -->
+            </div>
+
+            <form class="chat-composer-form" onsubmit="app.sendDirectMessage(event)">
+              <input type="text" id="chat-message-input" placeholder="Type a message..." maxlength="1000" required>
+              <button type="submit" class="btn-primary btn-chat-send">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="22" y1="2" x2="11" y2="13"/>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. SETTINGS VIEW SCREEN -->
+    <section id="view-settings" class="view-section hidden">
+      <div class="settings-wrapper glass-card">
+        <h2>Settings & Edit Profile</h2>
+        <p class="subtitle">Customize your credentials and identity in the echo chamber.</p>
+
+        <form id="form-settings" onsubmit="app.handleSaveSettings(event)">
+          <div class="settings-form-grid">
+            <!-- Left Column Inputs -->
+            <div class="settings-col">
+              <div class="input-group">
+                <label for="settings-username">Username</label>
+                <div class="input-wrapper">
+                  <input type="text" id="settings-username" placeholder="Username" required pattern="^[a-zA-Z0-9_]+$">
+                </div>
+              </div>
+              <div class="input-group">
+                <label for="settings-email">Email Address</label>
+                <div class="input-wrapper">
+                  <input type="email" id="settings-email" placeholder="Email" required>
+                </div>
+              </div>
+              <div class="input-group">
+                <label for="settings-password">New Password (Leave blank to keep current)</label>
+                <div class="input-wrapper">
+                  <input type="password" id="settings-password" placeholder="••••••••" minlength="6">
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column Inputs -->
+            <div class="settings-col">
+              <div class="input-group">
+                <label for="settings-bio">Bio</label>
+                <div class="input-wrapper">
+                  <textarea id="settings-bio" placeholder="Tell us about yourself..." maxlength="160"></textarea>
+                </div>
+              </div>
+              <div class="input-group">
+                <label>Profile Picture</label>
+                <div class="input-wrapper file-input-wrapper">
+                  <button type="button" class="btn-secondary btn-file-picker" onclick="document.getElementById('settings-avatar-file').click()">Select New Avatar File</button>
+                  <input type="file" id="settings-avatar-file" accept="image/*" class="hidden" onchange="app.handleSettingsAvatarSelect(event)">
+                  <span id="settings-avatar-file-name" class="file-name-text">No file chosen</span>
+                </div>
+              </div>
+              <!-- Settings Preview -->
+              <div id="settings-avatar-preview-container" class="settings-avatar-preview-wrapper hidden">
+                <img id="settings-avatar-preview" src="" alt="Avatar preview">
+              </div>
+            </div>
+          </div>
+          <div class="settings-action-row">
+            <button type="submit" class="btn-primary">
+              <span>Save Profile Changes</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 7. PROFILE VIEW SCREEN -->
     <section id="view-profile" class="view-section hidden">
       <button class="btn-back" onclick="app.navigateTo('feed')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
